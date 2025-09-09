@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dog Breed Explorer</title>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              primary: "#3B82F6",
+              secondary: "#10B981",
+            },
+          },
+        },
+      };
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+      const { useState, useEffect } = React;
+
+      const LoadingSpinner = () => (
+        <div className="flex justify-center items-center h-64">
+          <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-primary"></div>
+        </div>
+      );
+
+      const ErrorMessage = ({ message, onRetry }) => (
+        <div className="bg-red-50 border border-red-200 rounded-lg p-6 text-center">
+          <div className="text-red-600 text-lg font-semibold mb-2">
+            Oops! Something went wrong
+          </div>
+          <div className="text-red-500 mb-4">{message}</div>
+          <button
+            onClick={onRetry}
+            className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg transition-colors"
+          >
+            Try Again
+          </button>
+        </div>
+      );
+
+      const SearchBar = ({ searchTerm, onSearchChange, onClearSearch }) => (
+        <div className="mb-8">
+          <div className="relative max-w-md mx-auto">
+            <input
+              type="text"
+              placeholder="Search dog breeds..."
+              value={searchTerm}
+              onChange={(e) => onSearchChange(e.target.value)}
+              className="w-full pl-10 pr-10 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all"
+            />
+            <svg
+              className="absolute left-3 top-3.5 h-5 w-5 text-gray-400"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="2"
+                d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+              ></path>
+            </svg>
+            {searchTerm && (
+              <button
+                onClick={onClearSearch}
+                className="absolute right-3 top-3.5 text-gray-400 hover:text-gray-600"
+              >
+                <svg
+                  className="h-5 w-5"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth="2"
+                    d="M6 18L18 6M6 6l12 12"
+                  ></path>
+                </svg>
+              </button>
+            )}
+          </div>
+        </div>
+      );
+
+      const FilterControls = ({ hypoallergenicFilter, onFilterChange }) => (
+        <div className="mb-6 flex flex-wrap justify-center gap-4">
+          <button
+            onClick={() => onFilterChange("all")}
+            className={`px-4 py-2 rounded-lg transition-colors ${
+              hypoallergenicFilter === "all"
+                ? "bg-primary text-white"
+                : "bg-gray-200 text-gray-700 hover:bg-gray-300"
+            }`}
+          >
+            All Breeds
+          </button>
+          <button
+            onClick={() => onFilterChange("hypoallergenic")}
+            className={`px-4 py-2 rounded-lg transition-colors ${
+              hypoallergenicFilter === "hypoallergenic"
+                ? "bg-secondary text-white"
+                : "bg-gray-200 text-gray-700 hover:bg-gray-300"
+            }`}
+          >
+            Hypoallergenic
+          </button>
+          <button
+            onClick={() => onFilterChange("non-hypoallergenic")}
+            className={`px-4 py-2 rounded-lg transition-colors ${
+              hypoallergenicFilter === "non-hypoallergenic"
+                ? "bg-orange-500 text-white"
+                : "bg-gray-200 text-gray-700 hover:bg-gray-300"
+            }`}
+          >
+            Non-Hypoallergenic
+          </button>
+        </div>
+      );
+
+      const DogBreedCard = ({ breed }) => {
+        const {
+          attributes: {
+            name,
+            description,
+            life = {},
+            male_weight = {},
+            female_weight = {},
+            hypoallergenic,
+          },
+        } = breed;
+
+        const getLifespan = () => {
+          if (life.max && life.min) {
+            return `${life.min} - ${life.max} years`;
+          }
+          return "Lifespan not available";
+        };
+
+        const getWeightRange = () => {
+          const maleMin = male_weight.min || 0;
+          const maleMax = male_weight.max || 0;
+          const femaleMin = female_weight.min || 0;
+          const femaleMax = female_weight.max || 0;
+
+          if (maleMax > 0 || femaleMax > 0) {
+            const minWeight = Math.min(maleMin, femaleMin);
+            const maxWeight = Math.max(maleMax, femaleMax);
+            return `${minWeight} - ${maxWeight} kg`;
+          }
+          return "Weight range not available";
+        };
+
+        return (
+          <div className="bg-white rounded-xl shadow-lg hover:shadow-xl transition-shadow duration-300 border border-gray-100 overflow-hidden">
+            <div className="p-6">
+              <div className="flex justify-between items-start mb-4">
+                <h3 className="text-xl font-bold text-gray-800 capitalize">
+                  {name || "Unknown Breed"}
+                </h3>
+                {hypoallergenic && (
+                  <span className="bg-secondary text-white px-3 py-1 rounded-full text-xs font-semibold">
+                    Hypoallergenic
+                  </span>
+                )}
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <p className="text-gray-600 leading-relaxed">
+                    {description || "No description available for this breed."}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4 border-t border-gray-100">
+                  <div className="flex items-center">
+                    <svg
+                      className="w-5 h-5 text-primary mr-2"
+                      fill="currentColor"
+                      viewBox="0 0 20 20"
+                    >
+                      <path
+                        fillRule="evenodd"
+                        d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z"
+                        clipRule="evenodd"
+                      />
+                    </svg>
+                    <div>
+                      <p className="text-sm font-semibold text-gray-700">
+                        Lifespan
+                      </p>
+                      <p className="text-sm text-gray-600">{getLifespan()}</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center">
+                    <svg
+                      className="w-5 h-5 text-primary mr-2"
+                      fill="currentColor"
+                      viewBox="0 0 20 20"
+                    >
+                      <path
+                        fillRule="evenodd"
+                        d="M3 3a1 1 0 000 2v8a2 2 0 002 2h2.586l-1.293 1.293a1 1 0 101.414 1.414L10 15.414l2.293 2.293a1 1 0 001.414-1.414L12.414 15H15a2 2 0 002-2V5a1 1 0 100-2H3zm11.707 4.707a1 1 0 00-1.414-1.414L10 9.586 8.707 8.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
+                        clipRule="evenodd"
+                      />
+                    </svg>
+                    <div>
+                      <p className="text-sm font-semibold text-gray-700">
+                        Weight Range
+                      </p>
+                      <p className="text-sm text-gray-600">
+                        {getWeightRange()}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      };
+
+      const StatsBar = ({
+        totalBreeds,
+        filteredBreeds,
+        hypoallergenicCount,
+      }) => (
+        <div className="bg-white rounded-lg shadow-md p-6 mb-8">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="text-center">
+              <div className="text-3xl font-bold text-primary">
+                {totalBreeds}
+              </div>
+              <div className="text-gray-600">Total Breeds</div>
+            </div>
+            <div className="text-center">
+              <div className="text-3xl font-bold text-secondary">
+                {hypoallergenicCount}
+              </div>
+              <div className="text-gray-600">Hypoallergenic</div>
+            </div>
+            <div className="text-center">
+              <div className="text-3xl font-bold text-orange-500">
+                {filteredBreeds}
+              </div>
+              <div className="text-gray-600">Currently Showing</div>
+            </div>
+          </div>
+        </div>
+      );
+
+      const DogBreedExplorer = () => {
+        const [breeds, setBreeds] = useState([]);
+        const [filteredBreeds, setFilteredBreeds] = useState([]);
+        const [loading, setLoading] = useState(true);
+        const [error, setError] = useState(null);
+        const [searchTerm, setSearchTerm] = useState("");
+        const [hypoallergenicFilter, setHypoallergenicFilter] = useState("all");
+
+        const fetchBreeds = async () => {
+          try {
+            setLoading(true);
+            setError(null);
+            const response = await axios.get(
+              "https://dogapi.dog/api/v2/breeds"
+            );
+            const breedsData = response.data.data || [];
+            setBreeds(breedsData);
+            setFilteredBreeds(breedsData);
+          } catch (err) {
+            setError(`Failed to fetch dog breeds: ${err.message}`);
+          } finally {
+            setLoading(false);
+          }
+        };
+
+        useEffect(() => {
+          fetchBreeds();
+        }, []);
+
+        useEffect(() => {
+          let filtered = breeds;
+
+          if (searchTerm) {
+            filtered = filtered.filter(
+              (breed) =>
+                breed.attributes.name
+                  ?.toLowerCase()
+                  .includes(searchTerm.toLowerCase()) ||
+                breed.attributes.description
+                  ?.toLowerCase()
+                  .includes(searchTerm.toLowerCase())
+            );
+          }
+
+          if (hypoallergenicFilter === "hypoallergenic") {
+            filtered = filtered.filter(
+              (breed) => breed.attributes.hypoallergenic
+            );
+          } else if (hypoallergenicFilter === "non-hypoallergenic") {
+            filtered = filtered.filter(
+              (breed) => !breed.attributes.hypoallergenic
+            );
+          }
+
+          setFilteredBreeds(filtered);
+        }, [breeds, searchTerm, hypoallergenicFilter]);
+
+        const handleSearchChange = (term) => {
+          setSearchTerm(term);
+        };
+
+        const handleClearSearch = () => {
+          setSearchTerm("");
+        };
+
+        const handleFilterChange = (filter) => {
+          setHypoallergenicFilter(filter);
+        };
+
+        const hypoallergenicCount = breeds.filter(
+          (breed) => breed.attributes.hypoallergenic
+        ).length;
+
+        if (loading) {
+          return (
+            <div className="min-h-screen bg-gray-50">
+              <div className="container mx-auto px-4 py-8">
+                <div className="text-center mb-8">
+                  <h1 className="text-4xl font-bold text-gray-800 mb-2">
+                    Dog Breed Explorer
+                  </h1>
+                  <p className="text-gray-600">Loading amazing dog breeds...</p>
+                </div>
+                <LoadingSpinner />
+              </div>
+            </div>
+          );
+        }
+
+        if (error) {
+          return (
+            <div className="min-h-screen bg-gray-50">
+              <div className="container mx-auto px-4 py-8">
+                <div className="text-center mb-8">
+                  <h1 className="text-4xl font-bold text-gray-800 mb-2">
+                    Dog Breed Explorer
+                  </h1>
+                </div>
+                <ErrorMessage message={error} onRetry={fetchBreeds} />
+              </div>
+            </div>
+          );
+        }
+
+        return (
+          <div className="min-h-screen bg-gray-50">
+            <div className="container mx-auto px-4 py-8">
+              <div className="text-center mb-8">
+                <h1 className="text-4xl font-bold text-gray-800 mb-2">
+                  #= Dog Breed Explorer
+                </h1>
+                <p className="text-gray-600 text-lg">
+                  Discover amazing dog breeds from around the world
+                </p>
+              </div>
+
+              <StatsBar
+                totalBreeds={breeds.length}
+                filteredBreeds={filteredBreeds.length}
+                hypoallergenicCount={hypoallergenicCount}
+              />
+
+              <SearchBar
+                searchTerm={searchTerm}
+                onSearchChange={handleSearchChange}
+                onClearSearch={handleClearSearch}
+              />
+
+              <FilterControls
+                hypoallergenicFilter={hypoallergenicFilter}
+                onFilterChange={handleFilterChange}
+              />
+
+              {searchTerm && (
+                <div className="text-center mb-6">
+                  <p className="text-gray-600">
+                    Found {filteredBreeds.length} breed
+                    {filteredBreeds.length !== 1 ? "s" : ""}
+                    matching "{searchTerm}"
+                  </p>
+                </div>
+              )}
+
+              {filteredBreeds.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {filteredBreeds.map((breed) => (
+                    <DogBreedCard key={breed.id} breed={breed} />
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-12">
+                  <div className="text-gray-400 text-6xl mb-4">🔍</div>
+                  <h3 className="text-xl font-semibold text-gray-600 mb-2">
+                    No breeds found
+                  </h3>
+                  <p className="text-gray-500">
+                    Try adjusting your search terms or filters
+                  </p>
+                </div>
+              )}
+
+              <div className="mt-16 text-center border-t pt-8">
+                <p className="text-gray-500">
+                  Data provided by{" "}
+                  <a
+                    href="https://dogapi.dog"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary hover:underline"
+                  >
+                    Dog API
+                  </a>
+                </p>
+              </div>
+            </div>
+          </div>
+        );
+      };
+
+      ReactDOM.render(<DogBreedExplorer />, document.getElementById("root"));
+    </script>
+  </body>
+</html>
